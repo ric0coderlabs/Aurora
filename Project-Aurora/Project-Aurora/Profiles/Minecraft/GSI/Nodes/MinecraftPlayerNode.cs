@@ -64,5 +64,5 @@ public class MinecraftPlayerNode
     public bool IsInWater { get; set; }
 
     [JsonPropertyName("playerEffects")]
-    public MinecraftPlayerEffectsNode MinecraftPlayerEffects { get; set; } = MinecraftPlayerEffectsNode.Default;
+    public MinecraftPlayerEffectsNode MinecraftPlayerEffects { get; set; } = new();
 }

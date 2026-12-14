@@ -139,17 +139,13 @@ public partial class GameStateParameterPicker : INotifyPropertyChanged {
     public Application Application
     {
         get => (Application)GetValue(ApplicationProperty);
-        set
-        {
-            SetValue(ApplicationProperty, value);
-            UpdateConverterApp();
-        }
+        set => SetValue(ApplicationProperty, value);
     }
 
     private void UpdateConverterApp()
     {
-        var propertyEntryToValueConverter = (PropertyEntryToValueConverter)Resources["EntryToValueConverter"];
-        propertyEntryToValueConverter.App = Application;
+        if (Resources["EntryToValueConverter"] is PropertyEntryToValueConverter converter)
+            converter.App = Application;
     }
 
     public static readonly DependencyProperty ApplicationProperty =
@@ -170,10 +166,16 @@ public partial class GameStateParameterPicker : INotifyPropertyChanged {
 
     public static void ApplicationOrPropertyTypeChange(DependencyObject sender, DependencyPropertyChangedEventArgs e) {
         var picker = (GameStateParameterPicker)sender;
-        picker.NotifyChanged(nameof(CurrentParameterListItems));
-
+        // WPF bindings and styles bypass the CLR property setter.
+        if (e.Property == ApplicationProperty)
+            picker.UpdateConverterApp();
         if (!picker.ValidatePath(picker.SelectedPath))
-            picker.SelectedPath = VariablePath.Empty;
+            picker.SetCurrentValue(SelectedPathProperty, VariablePath.Empty);
+        if (e.Property == ApplicationProperty &&
+            !string.IsNullOrEmpty(picker.WorkingPath.GsiPath) &&
+            !(picker.Application?.ParameterLookup.Children(picker.WorkingPath.GsiPath).Any() ?? false))
+            picker.WorkingPath = VariablePath.Empty;
+        picker.NotifyChanged(nameof(WorkingPath), nameof(CurrentParameterListItems));
     }
     #endregion
 
@@ -396,12 +398,17 @@ public class PropertyEntryToValueConverter : IValueConverter
             return "unknown";
         }
 
-        var gameState = application.Config.Event.GameState;
-        if (!gameState.PropertyMap.TryGetValue(entry.Path, out var getter))
-        {
+        if (!application.ParameterLookup.IsValidParameter(entry.Path, entry.Type))
             return "???";
-        }
-        return getter(gameState)?.ToString() ?? string.Empty;
+
+        // Use the same resolution path as override evaluation, including
+        // the legacy reflection fallback. Do not turn an absent value into
+        // a false/zero preview merely because runtime getters default it.
+        var gameState = application.Config.Event.GameState;
+        var value = gameState.ResolvePropertyPath(new VariablePath(entry.Path));
+        return value != null && GSIPropertyTypeConverter.IsTypePropertyType(value.GetType(), entry.Type)
+            ? value.ToString() ?? string.Empty
+            : "???";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => new NotImplementedException();

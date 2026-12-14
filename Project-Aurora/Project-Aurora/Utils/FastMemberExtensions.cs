@@ -16,7 +16,11 @@ public static class FastMemberExtensions {
     {
         if (target is IGameState gameState && gameState.PropertyMap.TryGetValue(path.GsiPath, out var getter))
         {
-            return getter.Invoke(gameState);
+            // JSON can explicitly omit a nested object even when the
+            // generated accessor is based on a non-nullable declaration.
+            // An unavailable path is not a legitimate false or zero.
+            try { return getter.Invoke(gameState); }
+            catch (NullReferenceException) { return null; }
         }
 
         return ResolveWithReflection(target, path);
@@ -31,6 +35,7 @@ public static class FastMemberExtensions {
         {
             foreach (var part in pathParts)
             {
+                if (curObj == null) return null;
                 // If this is an enumerable and the part is a valid number, get the nth item of that enumerable
                 if (curObj is IEnumerable e && int.TryParse(part, CultureInfo.InvariantCulture, out var index))
                     curObj = e.ElementAtIndex(index);

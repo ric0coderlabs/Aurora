@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -46,8 +45,6 @@ public class UpdateManager
     private readonly AuroraInterface _auroraInterface = new();
     public UpdateInfo UpdateInfo { get; }
 
-    private int _processQuitTries = 8;
-
     public UpdateManager(Version version, string author, string repoName)
     {
         UpdaterConfiguration config;
@@ -63,7 +60,6 @@ public class UpdateManager
         UpdateInfo = new UpdateInfo(version, author, repoName, config.GetDevReleases);
         var getPreReleases = UpdateInfo.IsCurrentlyPreRelease().Result;
 
-        PerformCleanup();
         var tries = 6;
         while(tries-- != 0)
         {
@@ -126,7 +122,20 @@ public class UpdateManager
             client.DownloadProgressChanged += client_DownloadProgressChanged;
 
             // Starts the download
-            await client.DownloadFileTaskAsync(new Uri(url), Path.Combine(Program.ExePath, "update.zip"));
+            // Preserve an earlier failed archive until a replacement has
+            // downloaded completely. Never extract a partially downloaded ZIP.
+            var archive = Path.Combine(Program.ExePath, "update.zip");
+            var download = archive + "." + Guid.NewGuid().ToString("N") + ".download";
+            try
+            {
+                await client.DownloadFileTaskAsync(new Uri(url), download);
+                File.Move(download, archive, true);
+            }
+            finally
+            {
+                try { File.Delete(download); }
+                catch (Exception ex) { _log.Add(new LogEntry(ex.Message, Color.Red)); }
+            }
 
             var releaseAssets = assets.Where(a => a.Name.EndsWith(".dll")).ToList();
             if (releaseAssets.Count != 0)
@@ -158,7 +167,6 @@ public class UpdateManager
                     await (auroraUpdated ? RestartAurora() : Task.CompletedTask);
                 }
 
-                PerformCleanup();
             }
         }
         catch (Exception exc)
@@ -359,6 +367,7 @@ public class UpdateManager
 
     private bool ExtractUpdate()
     {
+        _extractProgress = 0;
         if (!File.Exists(Path.Combine(Program.ExePath, "update.zip")))
         {
             _log.Add(new LogEntry("Update file not found.", Color.Red));
@@ -368,140 +377,76 @@ public class UpdateManager
         _log.Add(new LogEntry("Unpacking update..."));
 
         var trayStopped = false;
+        var recoveryComplete = true;
+        bool success;
         try
         {
-            using var updateFile = ZipFile.OpenRead(Path.Combine(Program.ExePath, "update.zip"));
-            var countOfEntries = updateFile.Entries.Count;
-            _log.Add(new LogEntry($"{countOfEntries} files detected."));
-
-            for (var i = 0; i < countOfEntries; i++)
-            {
-                var percentage = i / (float)countOfEntries;
-
-                var fileEntry = updateFile.Entries[i];
-                _log.Add(new LogEntry($"[{Math.Truncate(percentage * 100)}%] Updating: {fileEntry.FullName}"));
-                _extractProgress = (float)(Math.Truncate(percentage * 100) / 100.0f);
-
-                if (Path.EndsInDirectorySeparator(fileEntry.FullName))
-                    continue;
-
-                if (_ignoreFiles.Contains(fileEntry.FullName))
-                    continue;
-
-                if (fileEntry.FullName.Equals(AuroraProtocol.TrayProcess + ".exe", StringComparison.OrdinalIgnoreCase))
+            success = UpdateArchiveExtractor.Extract(Program.ExePath,
+                Path.Combine(Program.ExePath, "update.zip"), _ignoreFiles,
+                deviceManager =>
                 {
+                    if (deviceManager)
+                    {
+                        // Bound the existing shutdown path; extraction retries
+                        // never open a modal dialog or consume a shared counter.
+                        ShutdownDeviceManager().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                    }
+                    else
+                    {
+                        foreach (var process in Process.GetProcessesByName(AuroraProcessName))
+                        {
+                            using (process)
+                            {
+                                if (process.HasExited) continue;
+                                process.Kill();
+                                if (!process.WaitForExit(2000))
+                                    throw new IOException("Aurora did not exit before retrying the update.");
+                            }
+                        }
+                    }
+                },
+                relative =>
+                {
+                    if (!relative.Equals(AuroraProtocol.TrayProcess + ".exe", StringComparison.OrdinalIgnoreCase)) return;
                     foreach (var tray in Process.GetProcessesByName(AuroraProtocol.TrayProcess))
                     {
                         using (tray)
                         {
-                            if (tray.HasExited || tray.SessionId != TrayIntegration.SessionId)
-                                continue;
-
+                            if (tray.HasExited || tray.SessionId != TrayIntegration.SessionId) continue;
                             tray.Kill();
                             trayStopped = true;
                             if (!tray.WaitForExit(2000))
                                 throw new IOException("The Aurora tray did not exit before the update.");
                         }
                     }
-                }
-
-                try
+                },
+                (message, error) => _log.Add(new LogEntry(message, error ? Color.Red : Color.Black)),
+                (index, count, relative) =>
                 {
-                    var filePath = Path.Combine(Program.ExePath, fileEntry.FullName);
-                    if (File.Exists(filePath))
-                        File.Move(filePath, $"{filePath}.updateremove");
-                    Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-                    fileEntry.ExtractToFile(filePath, true);
-                }
-                catch (IOException e)
-                {
-                    if (_processQuitTries-- == 0)
-                    {
-                        throw;
-                    }
-                    if (fileEntry.FullName.Contains("/AuroraDeviceManager/"))
-                    {
-                        var processClosed = ShutdownDeviceManager().Result;
-                        if (!processClosed)
-                        {
-                            MessageBox.Show($"{fileEntry.FullName} is inaccessible.\r\nPlease close AuroraRgb.exe and AuroraDeviceManager.exe.\n\n {e.StackTrace}");
-                        }
-                        i--;
-                        continue;
-                    }
-
-                    var processes = Process.GetProcessesByName(AuroraProcessName);
-                    foreach (var auroraProcess in processes)
-                    {
-                        try
-                        {
-                            auroraProcess.Kill();
-                        }catch { /* probably closed anyway */ }
-                    }
-
-                    //automatically retry without notifying user
-                    if (processes.Length > 0)
-                    {
-                        i--;
-                        continue;
-                    }
-                    _log.Add(new LogEntry($"{fileEntry.FullName} is inaccessible.", Color.Red));
-
-                    MessageBox.Show($"{fileEntry.FullName} is inaccessible.\r\nPlease close AuroraRgb.exe and AuroraDeviceManager.exe.\n\n {e.StackTrace}");
-                    i--;
-                }
-            }
-
-            updateFile.Dispose();
-            File.Delete(Path.Combine(Program.ExePath, "update.zip"));
+                    var percentage = Math.Truncate(index / (float)count * 100);
+                    _log.Add(new LogEntry($"[{percentage}%] Updating: {relative}"));
+                    _extractProgress = (float)(percentage / 100);
+                }, out recoveryComplete);
         }
         catch (Exception exc)
         {
             _log.Add(new LogEntry(exc.Message, Color.Red));
-
             return false;
         }
         finally
         {
-            if (trayStopped)
+            if (trayStopped && recoveryComplete)
             {
-                try
-                {
-                    TrayIntegration.Start(Program.ExePath);
-                }
-                catch (System.ComponentModel.Win32Exception e)
-                {
-                    _log.Add(new LogEntry(e.Message, Color.Red));
-                }
+                try { TrayIntegration.Start(Program.ExePath); }
+                catch (System.ComponentModel.Win32Exception e) { _log.Add(new LogEntry(e.Message, Color.Red)); }
             }
         }
 
+        if (!success) return false;
         _log.Add(new LogEntry("All files updated."));
         _log.Add(new LogEntry());
         _log.Add(new LogEntry("Updater will automatically restart Aurora."));
         _extractProgress = 1.0f;
-
         return true;
-    }
-
-    private void PerformCleanup()
-    {
-        var messyFiles = Directory.GetFiles(Program.ExePath, "*.updateremove", SearchOption.AllDirectories);
-
-        foreach (var file in messyFiles)
-        {
-            try
-            {
-                File.Delete(file);
-            }
-            catch(Exception e)
-            {
-                _log.Add(new LogEntry("Unable to delete file - " + file, Color.Red));
-                _log.Add(new LogEntry(e.Message, Color.Red));
-            }
-        }
-
-        if (File.Exists(Path.Combine(Program.ExePath, "update.zip")))
-            File.Delete(Path.Combine(Program.ExePath, "update.zip"));
     }
 }

@@ -139,7 +139,7 @@ public sealed class GameEventLoL : LightEvent
             #region allPlayer data
 
             //there's some data in allPlayers about the user that is not contained in activePlayer...
-            var p = data.allPlayers?.FirstOrDefault(player => player?.summonerName is { } name && name == ap.summonerName);
+            var p = FindActivePlayer(ap, data.allPlayers);
             if (p == null)
                 return;
             //if we can't find it, skip
@@ -200,6 +200,34 @@ public sealed class GameEventLoL : LightEvent
         {
             Global.logger.Error(e, "Error updating LoL game event");
         }
+    }
+
+    // Riot IDs include a tagline; never identify a player by game name alone.
+    private static string? FullRiotId(string? id, string? name, string? tag)
+    {
+        if (!string.IsNullOrWhiteSpace(id)) return id;
+        return !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(tag)
+            ? name + "#" + tag : null;
+    }
+
+    private static _AllPlayer? FindActivePlayer(_ActivePlayer active, System.Collections.Generic.IList<_AllPlayer>? roster)
+    {
+        if (roster == null) return null;
+        var activeId = FullRiotId(active.riotId, active.riotIdGameName, active.riotIdTagLine);
+        if (activeId != null)
+        {
+            var match = roster.FirstOrDefault(p => p != null &&
+                string.Equals(activeId, FullRiotId(p.riotId, p.riotIdGameName, p.riotIdTagLine), StringComparison.OrdinalIgnoreCase));
+            if (match != null) return match;
+        }
+        if (string.IsNullOrWhiteSpace(active.summonerName)) return null;
+        // Retain old payload support, but do not let a legacy name override
+        // two different full identities or choose an ambiguous roster entry.
+        var legacy = roster.Where(p => p != null &&
+            string.Equals(active.summonerName, p.summonerName, StringComparison.Ordinal) &&
+            (activeId == null || FullRiotId(p.riotId, p.riotIdGameName, p.riotIdTagLine) == null))
+            .Take(2).ToArray();
+        return legacy.Length == 1 ? legacy[0] : null;
     }
 
     /// <summary>

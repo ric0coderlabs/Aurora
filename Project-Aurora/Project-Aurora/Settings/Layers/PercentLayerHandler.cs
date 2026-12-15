@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Globalization;
 using System.Windows.Controls;
 using AuroraRgb.EffectsEngine;
 using AuroraRgb.Profiles;
@@ -88,6 +89,9 @@ public class PercentLayerHandler<TProperty> : LayerHandler<TProperty>
     where TProperty : PercentLayerHandlerProperties
 {
     private double _value;
+    private double _maximum;
+    private bool _hasSample;
+    private bool _sampleValid;
     private ZoneKeyPercentDrawer _percentDrawer;
 
     public PercentLayerHandler() : base("PercentLayer")
@@ -97,26 +101,47 @@ public class PercentLayerHandler<TProperty> : LayerHandler<TProperty>
 
     public override EffectLayer Render(IGameState gameState)
     {
-        var keySequence = Properties.Sequence;
-
+        // Access the layer first: a new canvas can replace it lazily
+        // and mark this handler invalidated.
+        var layer = EffectLayer;
         if (Invalidated)
         {
             Invalidated = false;
-            _value = -1;
-            _percentDrawer = new ZoneKeyPercentDrawer(EffectLayer);
+            _hasSample = false;
+            _percentDrawer.Dispose();
+            _percentDrawer = new ZoneKeyPercentDrawer(layer);
         }
+
         var value = Properties.Logic?._Value ?? gameState.GetNumber(Properties.VariablePath);
-        if (MathUtils.NearlyEqual(_value, value, 0.0001) && !Invalidated)
+        var maximum = Properties.Logic?._MaxValue ?? gameState.GetNumber(Properties.MaxVariablePath);
+        var valid = double.IsFinite(value) && double.IsFinite(maximum) && maximum > 0;
+        // Invalid input is unavailable, not full or empty valid progress.
+        // Clear old output once and redraw on recovery even if value matches.
+        if (!valid)
         {
-            return EffectLayer;
+            if (!_hasSample || _sampleValid)
+                layer.Clear();
+            _hasSample = true;
+            _sampleValid = false;
+            return layer;
         }
+
+        var progress = Math.Clamp(value / maximum, 0.0, 1.0);
+        var threshold = Properties.BlinkThreshold;
+        var blinking = threshold > 0 && (Properties.BlinkDirection
+            ? progress >= threshold : progress <= threshold);
+        if (_hasSample && _sampleValid && !blinking &&
+            MathUtils.NearlyEqual(_value, value, 0.0001) && _maximum == maximum)
+            return layer;
+
+        layer.Clear();
+        _percentDrawer.PercentEffect(Properties.PrimaryColor, Properties.SecondaryColor,
+            Properties.Sequence, value, maximum, Properties.PercentType,
+            threshold, Properties.BlinkDirection, Properties.BlinkBackground);
         _value = value;
-
-        var maxvalue = Properties.Logic?._MaxValue ?? gameState.GetNumber(Properties.MaxVariablePath);
-
-        EffectLayer.Clear();
-        _percentDrawer.PercentEffect(Properties.PrimaryColor, Properties.SecondaryColor, keySequence, value, maxvalue,
-            Properties.PercentType, Properties.BlinkThreshold, Properties.BlinkDirection, Properties.BlinkBackground);
+        _maximum = maximum;
+        _hasSample = true;
+        _sampleValid = true;
         return EffectLayer;
     }
 

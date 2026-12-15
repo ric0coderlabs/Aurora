@@ -93,6 +93,9 @@ public class _ActivePlayer
     public _FullRunes? fullRunes { get; set; }
     public int level { get; set; }
     public string? summonerName { get; set; }
+    public string? riotId { get; set; }
+    public string? riotIdGameName { get; set; }
+    public string? riotIdTagLine { get; set; }
 }
 
 public class _Item
@@ -158,6 +161,9 @@ public class _AllPlayer
     public _Scores? scores { get; set; }
     public int skinID { get; set; }
     public string? summonerName { get; set; }
+    public string? riotId { get; set; }
+    public string? riotIdGameName { get; set; }
+    public string? riotIdTagLine { get; set; }
     public _SummonerSpells? summonerSpells { get; set; }
     public string? team { get; set; }
 }

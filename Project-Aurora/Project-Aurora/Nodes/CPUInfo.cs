@@ -3,9 +3,9 @@
 public class CPUInfo : Node
 {
     /// <summary>
-    /// Represents the CPU usage from 0 to 100
+    /// Represents total CPU busy time from 0 to 100, or -1 when a sample is unavailable.
     /// </summary>
-    public static float Usage => LocalPcInformation.HardwareMonitor.Cpu.CpuLoad;
+    public static float Usage => Modules.HardwareMonitor.HardwareMonitor.CpuUpdater.SystemCpuLoad;
 
     /// <summary>
     /// Represents the temperature of the cpu die in celsius

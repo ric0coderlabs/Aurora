@@ -148,12 +148,58 @@ public partial class Control_ProfileManager
     }
 
 
+    private bool _resetInProgress;
+
     private void btnProfileReset_Click(object? sender, RoutedEventArgs e)
     {
-        var messageBoxText = $"Are you sure you want to reset the \"{FocusedApplication.Profile.ProfileName}\" profile?";
-        if (MessageBox.Show(messageBoxText,
-                "Are you sure?", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            FocusedApplication?.ResetProfile();
+        if (!Dispatcher.CheckAccess()) return;
+        var window = Window.GetWindow(this);
+        Func<string, bool>? confirm = Environment.UserInteractive && IsLoaded && window is { IsActive: true }
+            ? message => MessageBox.Show(window, message, "Reset profile",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes
+            : null;
+        ResetSelectedProfile(confirm);
+    }
+
+    // Confirmation is deliberately opt-in. Capture the selected identity,
+    // then revalidate after the modal dispatcher has processed other work.
+    private bool ResetSelectedProfile(Func<string, bool>? confirmReset)
+    {
+        if (!Dispatcher.CheckAccess() || _resetInProgress || confirmReset == null ||
+            FocusedApplication is not { Initialized: true, Disposed: false, Settings: not null } app ||
+            lstProfiles.SelectedItem is not ApplicationProfile selected)
+            return false;
+
+        bool StillSelected() => ReferenceEquals(FocusedApplication, app) && app.Initialized && !app.Disposed &&
+            app.Settings != null && ReferenceEquals(app.Profile, selected) &&
+            ReferenceEquals(lstProfiles.SelectedItem, selected) && app.Profiles.Contains(selected);
+        if (!StillSelected()) return false;
+
+        _resetInProgress = true;
+        bool contextChanged = false;
+        void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => contextChanged = true;
+        void OnFocusChanged(object? sender, EventArgs e) => contextChanged = true;
+        void OnUnloaded(object sender, RoutedEventArgs e) => contextChanged = true;
+        var focusDescriptor = DependencyPropertyDescriptor.FromProperty(FocusedApplicationProperty, typeof(Control_ProfileManager));
+        lstProfiles.SelectionChanged += OnSelectionChanged;
+        focusDescriptor.AddValueChanged(this, OnFocusChanged);
+        Unloaded += OnUnloaded;
+        try
+        {
+            if (!confirmReset($"Are you sure you want to reset the \"{selected.ProfileName}\" profile?"))
+                return false;
+            if (contextChanged || !StillSelected()) return false;
+
+            app.ResetProfile();
+            return true;
+        }
+        finally
+        {
+            Unloaded -= OnUnloaded;
+            focusDescriptor.RemoveValueChanged(this, OnFocusChanged);
+            lstProfiles.SelectionChanged -= OnSelectionChanged;
+            _resetInProgress = false;
+        }
     }
 
     private void lstProfiles_KeyDown(object? sender, KeyEventArgs e)

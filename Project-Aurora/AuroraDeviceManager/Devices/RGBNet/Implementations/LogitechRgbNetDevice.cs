@@ -1,12 +1,74 @@
-﻿using AuroraDeviceManager.Utils;
+﻿using System.ComponentModel;
+using Common;
+using Common.Devices;
+using AuroraDeviceManager.Utils;
 using Microsoft.Win32;
 using RGB.NET.Core;
 using RGB.NET.Devices.Logitech;
 
 namespace AuroraDeviceManager.Devices.RGBNet.Implementations;
 
-public sealed class LogitechRgbNetDevice() : RgbNetDevice(true)
+public sealed class LogitechRgbNetDevice : RgbNetDevice
 {
+    // Logitech's per-key, per-zone and per-device classes initialize
+    // their own LED lists. Creating additional LEDs from the virtual
+    // layout can throw in GetLedCustomData or address unsupported zones.
+    private readonly RgbNetDeviceUpdater _declaredLedUpdater;
+
+    public LogitechRgbNetDevice() : base(false)
+    {
+        _declaredLedUpdater = new RgbNetDeviceUpdater(DeviceKeyRemap, false);
+    }
+
+    private static readonly DeviceKeys[] HeadsetKeys =
+    [
+        DeviceKeys.HEADSET1, DeviceKeys.HEADSET2, DeviceKeys.HEADSET3,
+        DeviceKeys.HEADSET4, DeviceKeys.HEADSET5
+    ];
+
+    protected override Task<bool> UpdateDevice(Dictionary<DeviceKeys, SimpleColor> keyColors,
+        DoWorkEventArgs e, bool forced = false)
+    {
+        if (Disabled) return Task.FromResult(false);
+        lock (DeviceList)
+        {
+            foreach (var device in DeviceList)
+            {
+                if (Global.DeviceConfig.DisabledControllerDevices.Contains(device.DeviceInfo.DeviceName))
+                    continue;
+
+                var colors = keyColors;
+                // The SDK exposes some headsets (including G733) as a
+                // single Custom1 LED, not independently addressable zones.
+                // Alias the first visible headset color to that existing
+                // LED; with no visible headset colors retain CL1 behavior.
+                // Do not mutate the shared frame or override a user remap.
+                if (device is LogitechPerDeviceRGBDevice &&
+                    device.DeviceInfo.DeviceType == RGBDeviceType.Headset &&
+                    device[LedId.Custom1] != null &&
+                    (!DeviceKeyRemap.TryGetValue(device, out var remap) ||
+                     !remap.ContainsKey(LedId.Custom1)))
+                {
+                    foreach (var key in HeadsetKeys)
+                    {
+                        if (!keyColors.TryGetValue(key, out var color) || color.A == 0)
+                            continue;
+                        colors = new Dictionary<DeviceKeys, SimpleColor>(keyColors)
+                        {
+                            [DeviceKeys.CL1] = color
+                        };
+                        break;
+                    }
+                }
+
+                // Straight updates use existing LED IDs, the provider's
+                // own mapping, user remaps and the normal calibration.
+                _declaredLedUpdater.UpdateDevice(colors, device);
+            }
+        }
+        return Task.FromResult(true);
+    }
+
     private bool _sdkDetectedOff;
 
     protected override IRGBDeviceProvider Provider => LogitechDeviceProvider.Instance;

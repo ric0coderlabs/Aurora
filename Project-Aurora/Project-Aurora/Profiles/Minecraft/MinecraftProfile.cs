@@ -40,10 +40,10 @@ public class MinecraftProfile : ApplicationProfile
                 new OverrideLogicBuilder()
                     .SetDynamicBoolean(nameof(Layer.Enabled), new BooleanGSIBoolean("Player/InGame"))
                     .SetLookupTable(nameof(LayerHandlerProperties.PrimaryColor), new OverrideLookupTableBuilder<Color>()
-                        .AddEntry(Color.FromArgb(255, 210, 0), new BooleanGSIBoolean("Player/PlayerEffects/HasAbsorption"))
-                        .AddEntry(Color.FromArgb(240, 75, 100), new BooleanGSIBoolean("Player/PlayerEffects/HasRegeneration"))
-                        .AddEntry(Color.FromArgb(145, 160, 30), new BooleanGSIBoolean("Player/PlayerEffects/HasPoison"))
-                        .AddEntry(Color.FromArgb(70, 5, 5), new BooleanGSIBoolean("Player/PlayerEffects/HasWither"))
+                        .AddEntry(Color.FromArgb(255, 210, 0), new BooleanGSIBoolean("Player/MinecraftPlayerEffects/HasAbsorption"))
+                        .AddEntry(Color.FromArgb(240, 75, 100), new BooleanGSIBoolean("Player/MinecraftPlayerEffects/HasRegeneration"))
+                        .AddEntry(Color.FromArgb(145, 160, 30), new BooleanGSIBoolean("Player/MinecraftPlayerEffects/HasPoison"))
+                        .AddEntry(Color.FromArgb(70, 5, 5), new BooleanGSIBoolean("Player/MinecraftPlayerEffects/HasWither"))
                     )
             ),
 
@@ -58,6 +58,51 @@ public class MinecraftProfile : ApplicationProfile
                         Sequence = new KeySequence([
                             DK.F1, DK.F2, DK.F3, DK.F4, DK.F5, DK.F6, DK.F7, DK.F8, DK.F9, DK.F10, DK.F11, DK.F12
                         ])
+                    }
+                },
+                new OverrideLogicBuilder()
+                    .SetDynamicBoolean(nameof(Layer.Enabled), new BooleanGSIBoolean("Player/InGame"))
+            ),
+
+            new Layer("Absorption Bar", new PercentLayerHandler
+                {
+                    Properties = new PercentLayerHandlerProperties
+                    {
+                        VariablePath = new VariablePath("Player/Absorption"),
+                        MaxVariablePath = new VariablePath("Player/AbsorptionMax"),
+                        PrimaryColor = Color.FromArgb(255, 210, 0),
+                        SecondaryColor = Color.Transparent,
+                        Sequence = new KeySequence([DK.ONE, DK.TWO, DK.THREE, DK.FOUR, DK.FIVE, DK.SIX, DK.SEVEN, DK.EIGHT, DK.NINE, DK.ZERO])
+                    }
+                },
+                new OverrideLogicBuilder()
+                    .SetDynamicBoolean(nameof(Layer.Enabled), new BooleanGSIBoolean("Player/InGame"))
+            ),
+
+            new Layer("Food Bar", new PercentLayerHandler
+                {
+                    Properties = new PercentLayerHandlerProperties
+                    {
+                        VariablePath = new VariablePath("Player/FoodLevel"),
+                        MaxVariablePath = new VariablePath("Player/FoodLevelMax"),
+                        PrimaryColor = Color.FromArgb(255, 150, 35),
+                        SecondaryColor = Color.Transparent,
+                        Sequence = new KeySequence([DK.R, DK.T, DK.Y, DK.U, DK.I, DK.O, DK.P])
+                    }
+                },
+                new OverrideLogicBuilder()
+                    .SetDynamicBoolean(nameof(Layer.Enabled), new BooleanGSIBoolean("Player/InGame"))
+            ),
+
+            new Layer("Armor Bar", new PercentLayerHandler
+                {
+                    Properties = new PercentLayerHandlerProperties
+                    {
+                        VariablePath = new VariablePath("Player/Armor"),
+                        MaxVariablePath = new VariablePath("Player/ArmorMax"),
+                        PrimaryColor = Color.FromArgb(150, 205, 255),
+                        SecondaryColor = Color.Transparent,
+                        Sequence = new KeySequence([DK.F, DK.G, DK.H, DK.J, DK.K, DK.L, DK.SEMICOLON])
                     }
                 },
                 new OverrideLogicBuilder()
@@ -148,7 +193,9 @@ public class MinecraftProfile : ApplicationProfile
                     }
                 },
                 new OverrideLogicBuilder()
-                    .SetDynamicBoolean(nameof(SimpleParticleLayerProperties.SpawningEnabled), new BooleanGSIBoolean("Player/IsBurning"))
+                    .SetDynamicBoolean(nameof(SimpleParticleLayerProperties.SpawningEnabled), new BooleanAnd([
+                        new BooleanGSIBoolean("Player/InGame"), new BooleanGSIBoolean("Player/IsBurning")
+                    ]))
             ),
 
             new Layer("Raining", new SimpleParticleLayerHandler
@@ -179,7 +226,22 @@ public class MinecraftProfile : ApplicationProfile
                     }
                 },
                 new OverrideLogicBuilder()
-                    .SetDynamicBoolean(nameof(SimpleParticleLayerProperties.SpawningEnabled), new BooleanGSIBoolean("World/IsRaining"))
+                    .SetDynamicBoolean(nameof(SimpleParticleLayerProperties.SpawningEnabled), new BooleanAnd([
+                        new BooleanGSIBoolean("Player/InGame"), new BooleanGSIBoolean("World/IsRaining"),
+                        new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GT, 0)
+                    ]))
+                    // Integer dynamic overrides are not evaluated by the shared
+                    // renderer. Use its existing typed lookup-table mechanism.
+                    .SetLookupTable(nameof(SimpleParticleLayerProperties.MinSpawnAmount),
+                        new OverrideLookupTableBuilder<int>()
+                            .AddEntry(10, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .8))
+                            .AddEntry(6, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .5))
+                            .AddEntry(3, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .25)))
+                    .SetLookupTable(nameof(SimpleParticleLayerProperties.MaxSpawnAmount),
+                        new OverrideLookupTableBuilder<int>()
+                            .AddEntry(16, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .8))
+                            .AddEntry(10, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .5))
+                            .AddEntry(5, new BooleanGSINumeric("World/RainStrength", ComparisonOperator.GTE, .25)))
             ),
 
             new Layer("Grass Block Top", new MinecraftBackgroundLayerHandler

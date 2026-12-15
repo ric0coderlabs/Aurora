@@ -40,7 +40,7 @@ public sealed class MinecraftKeyConflictLayerHandler() : LayerHandler<MinecraftK
     }
 
     public override EffectLayer Render(IGameState gameState) {
-        if (gameState is not GameStateMinecraft minecraftState || !minecraftState.Game.ControlsGuiOpen)
+        if (gameState is not GameStateMinecraft { Game: { ControlsGuiOpen: true, KeyBindings: not null } } minecraftState)
         {
             return EmptyLayer.Instance;
         }
@@ -48,7 +48,7 @@ public sealed class MinecraftKeyConflictLayerHandler() : LayerHandler<MinecraftK
         EffectLayer.Fill(in _backgroundColor); // Hide any other layers behind this one
         // Set all keys in use by any binding to be the no-conflict colour
         foreach (var kb in minecraftState.Game.KeyBindings)
-            EffectLayer.Set(kb.AffectedKeys, Properties.PrimaryColor);
+            if (kb != null) EffectLayer.Set(kb.AffectedKeys, Properties.PrimaryColor);
 
         // Override the keys for all conflicting keys
         foreach (var kvp in CalculateConflicts(minecraftState))
@@ -68,13 +68,14 @@ public sealed class MinecraftKeyConflictLayerHandler() : LayerHandler<MinecraftK
             // This code is based on the code from Minecraft in "GuiKeyBindingList.java" in the "drawEntry" method.
             // It may not be the most efficient way of computing conflicts but I'm struggling to entirely follow
             // the logic in the Minecraft code, so I've decided to replicate it to prevent conflicts
+            if (bind == null) continue;
             var hasConflict = false;
             var isOnlyModifierConflict = true;
 
             foreach (var otherBind in state.Game.KeyBindings)
             {
                 // Check against every other key binding
-                if (bind == otherBind || !otherBind.ConflictsWith(bind)) continue;
+                if (otherBind == null || bind == otherBind || !otherBind.ConflictsWith(bind)) continue;
                 hasConflict = true;
                 isOnlyModifierConflict &= otherBind.ModifierConflictsWith(bind);
             }

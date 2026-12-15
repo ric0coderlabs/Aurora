@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Navigation;
 using AuroraRgb.Profiles.Minecraft.GSI;
+using AuroraRgb.Profiles.Minecraft.GSI.Nodes;
 
 namespace AuroraRgb.Profiles.Minecraft;
 
@@ -16,6 +17,8 @@ public partial class Control_Minecraft
 {
     private readonly Application _profile;
     private readonly ObservableCollection<ModDetails> _modList = [];
+    private GameStateMinecraft? _previewState;
+    private bool _initializing = true;
 
     public Control_Minecraft(Application profile)
     {
@@ -24,6 +27,15 @@ public partial class Control_Minecraft
         InitializeComponent();
 
         ModListControl.ItemsSource = _modList;
+        _initializing = false;
+        Unloaded += (_, _) =>
+        {
+            var old = _previewState;
+            _previewState = null;
+            if (old != null && !_profile.Disposed &&
+                ReferenceEquals(old, _profile.Config.Event.GameState))
+                _profile.ResetGameState();
+        };
     }
 
     #region Overview handlers
@@ -83,7 +95,50 @@ public partial class Control_Minecraft
 
     #region Preview Handlers
 
-    private GameStateMinecraft? State => _profile.Config.Event.GameState as GameStateMinecraft;
+    // Preview must not mutate a received GSI packet (or its missing nodes).
+    // Rebuild an owned snapshot from the controls when a real packet replaces it.
+    private GameStateMinecraft? State
+    {
+        get
+        {
+            if (_initializing || _profile.Disposed) return null;
+            if (_previewState != null && ReferenceEquals(_previewState, _profile.Config.Event.GameState))
+                return _previewState;
+
+            var time = (long)(PreviewTime.Value * 24000) % 24000;
+            var state = new GameStateMinecraft
+            {
+                Player = new MinecraftPlayerNode
+                {
+                    InGame = PreviewInGame.IsChecked == true,
+                    Health = (float)PreviewHealth.Value, HealthMax = 20,
+                    Absorption = (float)PreviewAbsorption.Value, AbsorptionMax = 20,
+                    FoodLevel = (int)PreviewFood.Value, FoodLevelMax = 20,
+                    Armor = (int)PreviewArmor.Value, ArmorMax = 20,
+                    Experience = (float)PreviewExperience.Value, ExperienceMax = 1,
+                    IsBurning = PreviewBurning.IsChecked == true,
+                    IsInWater = PreviewWater.IsChecked == true,
+                    IsSneaking = PreviewSneaking.IsChecked == true,
+                    IsRidingHorse = PreviewRiding.IsChecked == true,
+                    MinecraftPlayerEffects = new MinecraftPlayerEffectsNode
+                    {
+                        HasAbsorption = PreviewAbsorption.Value > 0,
+                        HasWither = PreviewWither.IsChecked == true,
+                        HasPoison = PreviewPoison.IsChecked == true,
+                        HasRegeneration = PreviewRegen.IsChecked == true
+                    }
+                },
+                World = new MinecraftWorldNode
+                {
+                    DimensionId = 0, WorldTime = time, IsDayTime = time < 12000,
+                    RainStrength = (float)PreviewRain.Value, IsRaining = PreviewRain.Value > 0
+                }
+            };
+            _previewState = state;
+            _profile.SetGameState(state);
+            return state;
+        }
+    }
 
     private void InGameCh_Checked(object? sender, RoutedEventArgs e)
     {
@@ -102,6 +157,7 @@ public partial class Control_Minecraft
     {
         if (State is not { } state) return;
         state.Player.Absorption = (float)e.NewValue;
+        state.Player.MinecraftPlayerEffects.HasAbsorption = e.NewValue > 0;
     }
 
     private void HungerSlider_ValueChanged(object? sender, RoutedPropertyChangedEventArgs<double> e)
@@ -174,8 +230,8 @@ public partial class Control_Minecraft
     private void WorldTimeSlider_ValueChanged(object? sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (State is not { } state) return;
-        state.World.WorldTime = (long)(e.NewValue * 24000); // 24000 is max time in Minecraft before next day
-        state.World.IsDayTime = e.NewValue <= 0.5; // At half point, it becomes night time?
+        state.World.WorldTime = (long)(e.NewValue * 24000) % 24000;
+        state.World.IsDayTime = state.World.WorldTime < 12000;
     }
 
     #endregion

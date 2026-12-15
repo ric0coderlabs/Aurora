@@ -7,7 +7,6 @@ using AuroraRgb.Modules;
 using AuroraRgb.Profiles.LeagueOfLegends.GSI;
 using AuroraRgb.Profiles.LeagueOfLegends.GSI.Nodes;
 using AuroraRgb.Utils;
-using Common.Utils;
 using Newtonsoft.Json;
 
 namespace AuroraRgb.Profiles.LeagueOfLegends;
@@ -17,54 +16,164 @@ public sealed class GameEventLoL : LightEvent
     private static readonly Uri Uri = new("https://127.0.0.1:2999/liveclientdata/allgamedata");
 
     private readonly HttpClient _client;
-    private readonly SingleConcurrentThread _updateThread;
-
+    private readonly Func<CancellationToken, Task<bool>> _isGameRunning;
+    private readonly object _gate = new();
     private _RootGameData? _allGameData;
     private bool _updatedOnce;
-    private CancellationTokenSource _cancellationTokenSource = new();
+    private bool _disposed;
+    private PollSession? _session;
+    private Task _worker = Task.CompletedTask;
 
-    public GameEventLoL()
+    private sealed class PollSession
     {
-        //ignore ssl errors
-        var handler = new HttpClientHandler();
-        handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
-        _client = new HttpClient(handler);
-        _updateThread = new SingleConcurrentThread("LoL update thread", UpdateData, ExceptionCallback);
+        public readonly CancellationTokenSource Cancellation = new();
+        public Task Cancelled = Task.CompletedTask;
     }
 
-    private void ExceptionCallback(object? arg1, SingleThreadExceptionEventArgs arg2)
+    public GameEventLoL() : this(CreateClient(), async token =>
+        (await ProcessesModule.RunningProcessMonitor.WaitAsync(token).ConfigureAwait(false))
+            .IsProcessRunning("league of legends.exe"))
     {
-        Global.logger.Error(arg2.Exception, "Error updating LoL data");
-        _updateThread.Trigger();
+    }
+
+    private static HttpClient CreateClient()
+    {
+        // Retain the existing local Riot endpoint certificate behavior.
+        var handler = new HttpClientHandler();
+        handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        return new HttpClient(handler);
+    }
+
+    internal GameEventLoL(HttpClient client, Func<CancellationToken, Task<bool>> isGameRunning)
+    {
+        _client = client;
+        _isGameRunning = isGameRunning;
+        GameState = new GameState_LoL();
     }
 
     public override void OnStart()
     {
-        var cancelSource = _cancellationTokenSource;
-        _cancellationTokenSource = new CancellationTokenSource();
-        cancelSource.Dispose();
-        _updateThread.Trigger();
+        lock (_gate)
+        {
+            if (_disposed || _session != null) return;
+            ClearState();
+            var session = new PollSession();
+            _session = session;
+            var predecessor = _worker;
+            // Serialize restart behind the previous worker, even if a
+            // transport is slow to observe cancellation.
+            _worker = Task.Run(() => PollAsync(session, predecessor));
+        }
     }
 
     public override void OnStop()
     {
-        var cancelSource = _cancellationTokenSource;
-        cancelSource.Cancel();
+        lock (_gate)
+        {
+            StopLocked();
+        }
+    }
+
+    private void ClearState()
+    {
+        _allGameData = null;
+        _updatedOnce = false;
+        GameState = new GameState_LoL();
+    }
+
+    private void StopLocked()
+    {
+        var session = _session;
+        _session = null;
+        if (session != null) session.Cancelled = session.Cancellation.CancelAsync();
+        ClearState();
+    }
+
+    private async Task PollAsync(PollSession session, Task predecessor)
+    {
+        var token = session.Cancellation.Token;
+        try
+        {
+            await predecessor.ConfigureAwait(false);
+            while (!token.IsCancellationRequested)
+            {
+                _RootGameData? data = null;
+                var delay = 1000;
+                try
+                {
+                    if (await _isGameRunning(token).ConfigureAwait(false))
+                    {
+                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                        using var response = await _client.GetAsync(Uri, timeout.Token).ConfigureAwait(false);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                            var candidate = JsonConvert.DeserializeObject<_RootGameData>(json);
+                            if (candidate is { gameData: not null, activePlayer.championStats: not null })
+                            {
+                                data = candidate;
+                                delay = 250;
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+                catch (Exception e)
+                {
+                    // Expected endpoint outages are retried at the bounded
+                    // failure interval, not via an immediate recursive trigger.
+                    Global.logger.Debug(e, "League live client data unavailable");
+                }
+
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_session, session) || token.IsCancellationRequested) break;
+                    _allGameData = data;
+                    _updatedOnce = true;
+                }
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            Task cancellation;
+            lock (_gate)
+            {
+                if (ReferenceEquals(_session, session))
+                {
+                    _session = null;
+                    ClearState();
+                }
+                cancellation = session.Cancelled;
+            }
+            try { await cancellation.ConfigureAwait(false); }
+            finally { session.Cancellation.Dispose(); }
+        }
     }
 
     public override void UpdateTick()
     {
-        if (!_updatedOnce)
-            return;
-
-        var data = _allGameData;
-        if (data is not { gameData: { } match, activePlayer: { championStats: not null } ap })
+        lock (_gate)
         {
-            GameState = new GameState_LoL();
-            return;
+            if (!_updatedOnce) return;
+            _updatedOnce = false;
+            GameState = BuildState(_allGameData);
         }
+    }
 
-        if (GameState is not GameState_LoL s) return;
+    public override void UpdateOverlayLights(AuroraRgb.EffectsEngine.EffectFrame frame)
+    {
+        UpdateTick();
+        base.UpdateOverlayLights(frame);
+    }
+
+    private static GameState_LoL BuildState(_RootGameData? data)
+    {
+        var s = new GameState_LoL();
+        if (data is not { gameData: { } match, activePlayer: { championStats: not null } ap })
+            return s;
 
         try
         {
@@ -80,7 +189,7 @@ public sealed class GameEventLoL : LightEvent
 
             s.Player.Level = ap.level;
             s.Player.Gold = ap.currentGold;
-            s.Player.SummonerName = ap.summonerName ?? string.Empty;
+            s.Player.SummonerName = FullRiotId(ap.riotId, ap.riotIdGameName, ap.riotIdTagLine) ?? ap.summonerName ?? string.Empty;
 
             #region Abilities
 
@@ -140,10 +249,8 @@ public sealed class GameEventLoL : LightEvent
 
             //there's some data in allPlayers about the user that is not contained in activePlayer...
             var p = FindActivePlayer(ap, data.allPlayers);
-            if (p == null)
-                return;
-            //if we can't find it, skip
-
+            if (p != null)
+            {
             s.Player.Champion = EnumUtils.TryParseOr((p.championName ?? string.Empty).Replace(" ", "").Replace("'", "").Replace(".", ""), true, Champion.Unknown);
             s.Player.SpellD = EnumUtils.TryParseOr((p.summonerSpells?.summonerSpellOne?.displayName ?? string.Empty).Replace(" ", ""), true, SummonerSpell.Unknown);
             s.Player.SpellF = EnumUtils.TryParseOr((p.summonerSpells?.summonerSpellTwo?.displayName ?? string.Empty).Replace(" ", ""), true, SummonerSpell.Unknown);
@@ -157,6 +264,7 @@ public sealed class GameEventLoL : LightEvent
             s.Player.Assists = p.scores?.assists ?? 0;
             s.Player.CreepScore = p.scores?.creepScore ?? 0;
             s.Player.WardScore = p.scores?.wardScore ?? 0;
+            }
 
             #endregion
 
@@ -184,6 +292,8 @@ public sealed class GameEventLoL : LightEvent
 
             #region Items
 
+            if (p != null)
+            {
             s.Player.Items.Slot1 = GetItem(p, 0);
             s.Player.Items.Slot2 = GetItem(p, 1);
             s.Player.Items.Slot3 = GetItem(p, 2);
@@ -191,6 +301,7 @@ public sealed class GameEventLoL : LightEvent
             s.Player.Items.Slot5 = GetItem(p, 4);
             s.Player.Items.Slot6 = GetItem(p, 5);
             s.Player.Items.Trinket = GetItem(p, 6);
+            }
 
             #endregion
 
@@ -199,7 +310,9 @@ public sealed class GameEventLoL : LightEvent
         catch (Exception e)
         {
             Global.logger.Error(e, "Error updating LoL game event");
+            return new GameState_LoL();
         }
+        return s;
     }
 
     // Riot IDs include a tagline; never identify a player by game name alone.
@@ -216,9 +329,9 @@ public sealed class GameEventLoL : LightEvent
         var activeId = FullRiotId(active.riotId, active.riotIdGameName, active.riotIdTagLine);
         if (activeId != null)
         {
-            var match = roster.FirstOrDefault(p => p != null &&
-                string.Equals(activeId, FullRiotId(p.riotId, p.riotIdGameName, p.riotIdTagLine), StringComparison.OrdinalIgnoreCase));
-            if (match != null) return match;
+            var matches = roster.Where(p => p != null &&
+                string.Equals(activeId, FullRiotId(p.riotId, p.riotIdGameName, p.riotIdTagLine), StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            if (matches.Length != 0) return matches.Length == 1 ? matches[0] : null;
         }
         if (string.IsNullOrWhiteSpace(active.summonerName)) return null;
         // Retain old payload support, but do not let a legacy name override
@@ -243,36 +356,25 @@ public sealed class GameEventLoL : LightEvent
         return newItem == null ? new SlotNode() : new SlotNode(newItem);
     }
 
-    private async Task UpdateData()
-    {
-        if (!(await ProcessesModule.RunningProcessMonitor).IsProcessRunning("league of legends.exe"))
-        {
-            _allGameData = null;
-            return;
-        }
-
-        var jsonData = "";
-        using var res = await _client.GetAsync(Uri, _cancellationTokenSource.Token);
-        if (res.IsSuccessStatusCode)
-            jsonData = await res.Content.ReadAsStringAsync();
-
-        if (string.IsNullOrWhiteSpace(jsonData) || jsonData.Contains("error"))
-        {
-            _allGameData = null;
-            _updateThread.Trigger();
-            return;
-        }
-
-        _allGameData = JsonConvert.DeserializeObject<_RootGameData>(jsonData);
-        _updatedOnce = true;
-        _updateThread.Trigger();
-    }
-
     public override void Dispose()
     {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            StopLocked();
+            // Do not block the UI/render thread on an uncooperative transport.
+            // Dispose the client to cancel pending HTTP operations.
+            _client.Dispose();
+        }
         base.Dispose();
+    }
 
-        _client.Dispose();
-        _updateThread.Dispose(200);
+    public override async ValueTask DisposeAsync()
+    {
+        Dispose();
+        Task worker;
+        lock (_gate) worker = _worker;
+        await worker.ConfigureAwait(false);
     }
 }

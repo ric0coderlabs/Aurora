@@ -89,34 +89,34 @@
                     <Label Content="Player" FontWeight="SemiBold" HorizontalAlignment="Center" Grid.ColumnSpan="2" />
 
                     <Label Content="In Game:" Grid.Row="1" HorizontalAlignment="Right" Margin="8,0" />
-                    <CheckBox Content="Yes" Grid.Row="1" Grid.Column="1" Margin="0,4" Checked="InGameCh_Checked" Unchecked="InGameCh_Checked" />
+                    <CheckBox x:Name="PreviewInGame" Content="Yes" Grid.Row="1" Grid.Column="1" Margin="0,4" Checked="InGameCh_Checked" Unchecked="InGameCh_Checked" />
 
                     <Label Content="Health:" Grid.Row="2" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="2" Grid.Column="1" Margin="0,4" ValueChanged="HealthSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <Slider x:Name="PreviewHealth" Grid.Row="2" Grid.Column="1" Margin="0,4" ValueChanged="HealthSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
 
                     <Label Content="Absorption:" Grid.Row="3" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="3" Grid.Column="1" Margin="0,4" ValueChanged="Slider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <Slider x:Name="PreviewAbsorption" Grid.Row="3" Grid.Column="1" Margin="0,4" ValueChanged="Slider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
 
                     <Label Content="Food:" Grid.Row="4" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="4" Grid.Column="1" Margin="0,4" ValueChanged="HungerSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <Slider x:Name="PreviewFood" Grid.Row="4" Grid.Column="1" Margin="0,4" ValueChanged="HungerSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" />
 
                     <Label Content="Armor:" Grid.Row="5" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="5" Grid.Column="1" Margin="0,4" ValueChanged="ArmorSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"  />
+                    <Slider x:Name="PreviewArmor" Grid.Row="5" Grid.Column="1" Margin="0,4" ValueChanged="ArmorSlider_ValueChanged" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"  />
 
                     <Label Content="Experience:" Grid.Row="6" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="6" Grid.Column="1" Margin="0,4" ValueChanged="ExperienceSlider_ValueChanged" Minimum="0" Maximum="1" />
+                    <Slider x:Name="PreviewExperience" Grid.Row="6" Grid.Column="1" Margin="0,4" ValueChanged="ExperienceSlider_ValueChanged" Minimum="0" Maximum="1" />
 
                     <Label Content="Burning:" Grid.Row="7" HorizontalAlignment="Right" Margin="8,0" />
-                    <CheckBox Content="Yes" Grid.Row="7" Grid.Column="1" Margin="0,4" Checked="IsBurningCh_Checked" Unchecked="IsBurningCh_Checked" />
+                    <CheckBox x:Name="PreviewBurning" Content="Yes" Grid.Row="7" Grid.Column="1" Margin="0,4" Checked="IsBurningCh_Checked" Unchecked="IsBurningCh_Checked" />
 
                     <Label Content="In Water:" Grid.Row="8" HorizontalAlignment="Right" Margin="8,0" />
-                    <CheckBox Content="Yes" Grid.Row="8" Grid.Column="1" Margin="0,4" Checked="IsInWaterCh_Checked" Unchecked="IsInWaterCh_Checked" />
+                    <CheckBox x:Name="PreviewWater" Content="Yes" Grid.Row="8" Grid.Column="1" Margin="0,4" Checked="IsInWaterCh_Checked" Unchecked="IsInWaterCh_Checked" />
 
                     <Label Content="Sneaking:" Grid.Row="9" HorizontalAlignment="Right" Margin="8,0" />
-                    <CheckBox Content="Yes" Grid.Row="9" Grid.Column="1" Margin="0,4" Checked="IsSneakingCh_Checked" Unchecked="IsSneakingCh_Checked" />
+                    <CheckBox x:Name="PreviewSneaking" Content="Yes" Grid.Row="9" Grid.Column="1" Margin="0,4" Checked="IsSneakingCh_Checked" Unchecked="IsSneakingCh_Checked" />
 
                     <Label Content="Riding Horse:" Grid.Row="10" HorizontalAlignment="Right" Margin="8,0" />
-                    <CheckBox Content="Yes" Grid.Row="10" Grid.Column="1" Margin="0,4" Checked="IsRidingCh_Checked" Unchecked="IsRidingCh_Checked" />
+                    <CheckBox x:Name="PreviewRiding" Content="Yes" Grid.Row="10" Grid.Column="1" Margin="0,4" Checked="IsRidingCh_Checked" Unchecked="IsRidingCh_Checked" />
 
                     <Label Content="Player effects:" Grid.Row="11" HorizontalAlignment="Right" Margin="8,0" />
                     <Grid Grid.Row="11" Grid.Column="1">
@@ -129,16 +129,16 @@
                             <RowDefinition Height="28px" />
                         </Grid.RowDefinitions>
 
-                        <CheckBox Content="Wither" Grid.Row="0" Grid.Column="0" Margin="0,4" Checked="HasWitherCh_Checked" Unchecked="HasWitherCh_Checked" />
-                        <CheckBox Content="Poison" Grid.Row="0" Grid.Column="1" Margin="0,4" Checked="HasPoisonCh_Checked" Unchecked="HasPoisonCh_Checked" />
-                        <CheckBox Content="Regen" Grid.Row="0" Grid.Column="2" Margin="0,4" Checked="HasRegenCh_Checked" Unchecked="HasRegenCh_Checked" />
+                        <CheckBox x:Name="PreviewWither" Content="Wither" Grid.Row="0" Grid.Column="0" Margin="0,4" Checked="HasWitherCh_Checked" Unchecked="HasWitherCh_Checked" />
+                        <CheckBox x:Name="PreviewPoison" Content="Poison" Grid.Row="0" Grid.Column="1" Margin="0,4" Checked="HasPoisonCh_Checked" Unchecked="HasPoisonCh_Checked" />
+                        <CheckBox x:Name="PreviewRegen" Content="Regen" Grid.Row="0" Grid.Column="2" Margin="0,4" Checked="HasRegenCh_Checked" Unchecked="HasRegenCh_Checked" />
                     </Grid>
 
                     <!--World-based variables-->
                     <Label Content="World" Grid.Column="3" FontWeight="SemiBold" HorizontalAlignment="Center" Grid.ColumnSpan="2" />
 
                     <Label Content="Rain Strength:" Grid.Row="1" Grid.Column="3" HorizontalAlignment="Right" Margin="8,0" />
-                    <Slider Grid.Row="1" Grid.Column="4" Margin="0,4" ValueChanged="RainStrengthSlider_ValueChanged" Minimum="0" Maximum="1" />
+                    <Slider x:Name="PreviewRain" Grid.Row="1" Grid.Column="4" Margin="0,4" ValueChanged="RainStrengthSlider_ValueChanged" Minimum="0" Maximum="1" />
 
                     <Label Content="World time:" Grid.Row="2" Grid.Column="3" HorizontalAlignment="Right" Margin="8,0" VerticalAlignment="Center" />
                     <Grid Grid.Row="2" Grid.RowSpan="2" Grid.Column="4">
@@ -178,7 +178,7 @@
                         <Image Grid.Column="7" Grid.Row="1" Source="/AuroraRgb;component/Resources/mc_clock_night.png" Height="16" VerticalAlignment="Bottom" Margin="1" />
                         <Rectangle Grid.Column="8" Grid.Row="1" Fill="#BABABA" />
                     </Grid>
-                    <Slider Grid.Row="2" Grid.RowSpan="2" Grid.Column="4" Margin="0,4" ValueChanged="WorldTimeSlider_ValueChanged" Minimum="0" Maximum="1" TickFrequency="0.04166666666" TickPlacement="TopLeft" />
+                    <Slider x:Name="PreviewTime" Grid.Row="2" Grid.RowSpan="2" Grid.Column="4" Margin="0,4" ValueChanged="WorldTimeSlider_ValueChanged" Minimum="0" Maximum="1" TickFrequency="0.04166666666" TickPlacement="TopLeft" />
                 </Grid>
             </TabItem>
         </TabControl>

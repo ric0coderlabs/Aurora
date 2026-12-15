@@ -26,18 +26,21 @@ public class MinecraftBackgroundLayerHandler() : LayerHandler<MinecraftBackgroun
     }
 
     public override EffectLayer Render(IGameState gameState) {
-        if (gameState is not GameStateMinecraft stateMinecraft) return EffectLayer;
-        var time = stateMinecraft.World.WorldTime;
-
-        if (time is >= 1000 and <= 11000) // Between 1000 and 11000, world is fully bright day time
-            EffectLayer.Set(Properties.Sequence, Properties.PrimaryColor);
-        else if (time <= 14000) // Between 11000 and 14000 world transitions from day to night
-            EffectLayer.Set(Properties.Sequence, ColorUtils.BlendColors(Properties.PrimaryColor, Properties.SecondaryColor, (float)(time - 11000) / 3000));
-        else if (time <= 22000) // Between 14000 and 22000 world is fully nighttime
-            EffectLayer.Set(Properties.Sequence, Properties.SecondaryColor);
-        else // Between 22000 and 1000 world is transitions from night to day
-            // This weird calculation converts range (22,1) into range (0,1) respecting that 24000 = 0
-            EffectLayer.Set(Properties.Sequence, ColorUtils.BlendColors(Properties.SecondaryColor, Properties.PrimaryColor, (float)(time + 2000) % 24000 / 3000));
+        if (gameState is not GameStateMinecraft { World: { } world }) return EmptyLayer.Instance;
+        // World time can be an absolute tick counter. Normalize before
+        // evaluating the sunrise interval, including the midnight wrap.
+        var time = ((world.WorldTime % 24000) + 24000) % 24000;
+        var color = time switch
+        {
+            >= 1000 and <= 11000 => Properties.PrimaryColor,
+            > 11000 and <= 14000 => ColorUtils.BlendColors(Properties.PrimaryColor,
+                Properties.SecondaryColor, (time - 11000) / 3000.0),
+            > 14000 and <= 22000 => Properties.SecondaryColor,
+            _ => ColorUtils.BlendColors(Properties.SecondaryColor, Properties.PrimaryColor,
+                ((time + 2000) % 24000) / 3000.0)
+        };
+        EffectLayer.Clear();
+        EffectLayer.Set(Properties.Sequence, color);
         return EffectLayer;
     }
 }

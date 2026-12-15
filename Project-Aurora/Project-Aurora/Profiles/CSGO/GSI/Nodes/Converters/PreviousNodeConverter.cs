@@ -4,28 +4,20 @@ using System.Text.Json.Serialization;
 
 namespace AuroraRgb.Profiles.CSGO.GSI.Nodes.Converters;
 
-public class PreviousNodeConverter<TValue>(JsonSerializerOptions options) : JsonConverter<TValue>
+// Property-level converter for GSI previously markers. A parameterless
+// constructor allows System.Text.Json's source-generated context to use it.
+public class PreviousNodeConverter<TValue> : JsonConverter<TValue>
     where TValue : class
 {
-    private readonly JsonConverter<TValue> _valueConverter = (JsonConverter<TValue>)options
-        .GetConverter(typeof(TValue));
-
-    // For performance, use the existing converter.
-
     public override TValue? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        switch (reader.TokenType)
-        {
-            case JsonTokenType.True:
-                return null;
-            case JsonTokenType.StartObject:
-                return _valueConverter.Read(ref reader, typeToConvert, options);
-        }
-        return null;
+        if (reader.TokenType is JsonTokenType.True or JsonTokenType.False or JsonTokenType.Null)
+            return null;
+        if (reader.TokenType == JsonTokenType.StartObject)
+            return JsonSerializer.Deserialize<TValue>(ref reader, options);
+        throw new JsonException("Invalid previous state node");
     }
 
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
-    {
-        throw new NotImplementedException();
-    }
+        => JsonSerializer.Serialize(writer, value, options);
 }

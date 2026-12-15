@@ -14,36 +14,36 @@ public partial class GameStateCsgo : GameState
     /// Information about the provider of this GameState
     /// </summary>
     [JsonPropertyName("provider")]
-    public ProviderValve Provider { get; set; } = ProviderValve.Default;
+    public ProviderValve Provider { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Information about the current map
     /// </summary>
     [JsonPropertyName("map")]
-    public MapNode Map { get; set; } = MapNode.Default;
+    public MapNode Map { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Information about the current round
     /// </summary>
     [JsonPropertyName("round")]
-    public RoundNode Round { get; set; } = RoundNode.Default;
+    public RoundNode Round { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Information about the current player
     /// </summary>
     [JsonPropertyName("player")]
-    public PlayerNode Player { get; set; } = PlayerNode.Default;
+    public PlayerNode Player { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// A previous GameState
     /// </summary>
     [JsonPropertyName("previously")]
     [JsonConverter(typeof(PreviousNodeConverter<PreviousState>))]
-    public PreviousState Previously { get; set; } = PreviousState.Default;
+    public PreviousState Previously { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Information about GSI authentication
     /// </summary>
     [JsonPropertyName("auth")]
-    public AuthNode Auth { get; set; } = AuthNode.Default;
+    public AuthNode Auth { get; set => field = value ?? new(); } = new();
 }

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AuroraRgb"><HintPath>$(AuroraAssemblyDir)\AuroraRgb.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(AuroraAssemblyDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AuroraCommon"><HintPath>$(AuroraAssemblyDir)\AuroraCommon.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Serilog"><HintPath>$(AuroraAssemblyDir)\Serilog.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

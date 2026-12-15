@@ -84,7 +84,34 @@ public class CSGOProfile : ApplicationProfile
                     },
 
                 }, new OverrideLogicBuilder()
-                    .SetDynamicBoolean("_Enabled", new BooleanGSIEnum("Round/Phase", RoundPhase.Live))
+                    .SetDynamicBoolean("_Enabled", new BooleanAnd(new Evaluatable<bool>[]
+                    {
+                        new BooleanGSIEnum("Round/Phase", RoundPhase.Live),
+                        new BooleanMathsComparison(new NumberGSINumeric("Player/State/Health"), ComparisonOperator.GTE, 0)
+                    }))
+            ),
+
+            new("Armor Indicator", new PercentLayerHandler
+                {
+                    Properties = new PercentLayerHandlerProperties
+                    {
+                        _PrimaryColor = Color.FromArgb(0, 128, 255),
+                        SecondaryColor = Color.FromArgb(35, 35, 35),
+                        PercentType = PercentEffectType.Progressive_Gradual,
+                        _Sequence = new KeySequence(new[]
+                        {
+                            DeviceKeys.Z, DeviceKeys.X, DeviceKeys.C, DeviceKeys.V, DeviceKeys.B,
+                            DeviceKeys.N, DeviceKeys.M, DeviceKeys.COMMA, DeviceKeys.PERIOD, DeviceKeys.FORWARD_SLASH
+                        }),
+                        VariablePath = new VariablePath("Player/State/Armor"),
+                        MaxVariablePath = new VariablePath("100")
+                    }
+                }, new OverrideLogicBuilder()
+                    .SetDynamicBoolean("_Enabled", new BooleanAnd(new Evaluatable<bool>[]
+                    {
+                        new BooleanGSIEnum("Round/Phase", RoundPhase.Live),
+                        new BooleanMathsComparison(new NumberGSINumeric("Player/State/Armor"), ComparisonOperator.GTE, 0)
+                    }))
             ),
 
             new("Ammo Indicator", new PercentLayerHandler
@@ -106,7 +133,11 @@ public class CSGOProfile : ApplicationProfile
                         MaxVariablePath = new VariablePath("Player/Weapons/ActiveWeapon/AmmoClipMax")
                     },
                 }, new OverrideLogicBuilder()
-                    .SetDynamicBoolean("_Enabled", new BooleanGSIEnum("Round/Phase", RoundPhase.Live))
+                    .SetDynamicBoolean("_Enabled", new BooleanAnd(new Evaluatable<bool>[]
+                    {
+                        new BooleanGSIEnum("Round/Phase", RoundPhase.Live),
+                        new BooleanMathsComparison(new NumberGSINumeric("Player/Weapons/ActiveWeapon/AmmoClipMax"), ComparisonOperator.GT, 0)
+                    }))
             ),
 
             new("Bomb Effect", new CSGOBombLayerHandler()),

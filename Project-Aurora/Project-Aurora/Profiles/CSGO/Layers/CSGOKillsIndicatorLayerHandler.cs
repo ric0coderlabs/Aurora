@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Controls;
 using AuroraRgb.EffectsEngine;
@@ -75,8 +76,17 @@ public class CSGOKillIndicatorLayerHandler() : LayerHandler<CSGOKillIndicatorLay
     {
         if (gameState is not GameStateCsgo csgostate) return EmptyLayer.Instance;
 
-        if (!csgostate.Provider.SteamID.Equals(csgostate.Player.SteamID)) return EffectLayer;
-        if (csgostate.Round.Phase == RoundPhase.FreezeTime) return EffectLayer;
+        if (!string.Equals(csgostate.Provider.SteamID, csgostate.Player.SteamID, StringComparison.Ordinal) ||
+            csgostate.Player.State.RoundKills < 0)
+        {
+            ClearKills();
+            return EmptyLayer.Instance;
+        }
+        if (csgostate.Round.Phase == RoundPhase.FreezeTime)
+        {
+            ClearKills();
+            return EmptyLayer.Instance;
+        }
 
         if (_lastCountedKill != csgostate.Player.State.RoundKills)
         {
@@ -105,13 +115,20 @@ public class CSGOKillIndicatorLayerHandler() : LayerHandler<CSGOKillIndicatorLay
         return EffectLayer;
     }
 
+    private void ClearKills()
+    {
+        for (var i = 0; i < _roundKills.Count; i++) _roundKills[i] = RoundKillType.None;
+        _lastCountedKill = 0;
+        EffectLayer.Clear();
+    }
+
     private void CalculateKills(GameStateCsgo csgostate)
     {
         var roundClearPhase = csgostate.Round.WinTeam == RoundWinTeam.Undefined &&
-                              csgostate.Previously?.Round.WinTeam != RoundWinTeam.Undefined;
+                              csgostate.Previously?.Round.WinTeam is RoundWinTeam.CT or RoundWinTeam.T;
         var respawned = csgostate.Player.State.Health == 100 &&
                         csgostate.Previously?.Player.State.Health is > -1 and < 100 &&
-                        csgostate.Provider.SteamID.Equals(csgostate.Player.SteamID);
+                        string.Equals(csgostate.Provider.SteamID, csgostate.Player.SteamID, StringComparison.Ordinal);
             
         if (csgostate.Player.State.RoundKills == 0 || roundClearPhase || respawned)
         {
@@ -123,11 +140,12 @@ public class CSGOKillIndicatorLayerHandler() : LayerHandler<CSGOKillIndicatorLay
 
         if (csgostate.Previously?.Player.State.RoundKills != -1 && csgostate.Player.State.RoundKills != -1 &&
             csgostate.Previously?.Player.State.RoundKills < csgostate.Player.State.RoundKills &&
-            csgostate.Provider.SteamID.Equals(csgostate.Player.SteamID))
+            string.Equals(csgostate.Provider.SteamID, csgostate.Player.SteamID, StringComparison.Ordinal))
         {
             var index = csgostate.Player.State.RoundKills - 1;
-            if (index >= _roundKills.Count)
+            if (index < 0 || index >= _roundKills.Count)
             {
+                _lastCountedKill = csgostate.Player.State.RoundKills;
                 return;
             }
             if (csgostate.Previously.Player.State.RoundKillHS != -1 && csgostate.Player.State.RoundKillHS != -1 &&

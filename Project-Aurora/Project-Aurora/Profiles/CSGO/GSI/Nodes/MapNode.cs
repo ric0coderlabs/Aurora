@@ -35,13 +35,13 @@ public class MapNode
     /// Counter-Terrorist team information
     /// </summary>
     [JsonPropertyName("team_ct")]
-    public MapTeamNode TeamCT { get; set; } = MapTeamNode.Default;
+    public MapTeamNode TeamCT { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Terrorist team information
     /// </summary>
     [JsonPropertyName("team_t")]
-    public MapTeamNode TeamT { get; set; } = MapTeamNode.Default;
+    public MapTeamNode TeamT { get; set => field = value ?? new(); } = new();
 }
 
 /// <summary>

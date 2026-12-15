@@ -97,8 +97,8 @@ public class CSGOBackgroundLayerHandler() : LayerHandler<CSGOBackgroundLayerHand
         if (gameState is not GameStateCsgo csgostate) return EmptyLayer.Instance;
 
         var inGame = csgostate.Previously?.Player.State.Health is > -1 and < 100
-                     || (csgostate.Round.WinTeam == RoundWinTeam.Undefined && csgostate.Previously?.Round.WinTeam != RoundWinTeam.Undefined);
-        if (csgostate.Player.State.Health == 100 && inGame && csgostate.Provider.SteamID.Equals(csgostate.Player.SteamID))
+                     || (csgostate.Round.WinTeam == RoundWinTeam.Undefined && csgostate.Previously?.Round.WinTeam is RoundWinTeam.CT or RoundWinTeam.T);
+        if (csgostate.Player.State.Health == 100 && inGame && string.Equals(csgostate.Provider.SteamID, csgostate.Player.SteamID, StringComparison.Ordinal))
         {
             _isDimming = false;
             _dimBgAt = Time.GetMillisecondsSinceEpoch() +  (long)Properties.DimDelay * 1000;

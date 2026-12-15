@@ -47,24 +47,24 @@ public class PlayerNode
     /// Player's current weapons
     /// </summary>
     [JsonIgnore]
-    public WeaponsNode Weapons { get; set; } = WeaponsNode.Default;
+    public WeaponsNode Weapons { get; set => field = value ?? new([]); } = new([]);
 
     [JsonPropertyName("weapons")]
     public Dictionary<string, WeaponNode> WeaponsDictionary
     {
         get => Weapons.WeaponNodes;
-        set => Weapons = new WeaponsNode(value);
+        set => Weapons = new WeaponsNode(value ?? []);
     }
 
     /// <summary>
     /// Player's match statistics
     /// </summary>
-    public MatchStatsNode MatchStats  { get; set; } = MatchStatsNode.Default;
+    public MatchStatsNode MatchStats { get; set => field = value ?? new(); } = new();
 
     /// <summary>
     /// Player's state information
     /// </summary>
-    public PlayerStateNode State  { get; set; } = PlayerStateNode.Default;
+    public PlayerStateNode State { get; set => field = value ?? new(); } = new();
 }
 
 /// <summary>

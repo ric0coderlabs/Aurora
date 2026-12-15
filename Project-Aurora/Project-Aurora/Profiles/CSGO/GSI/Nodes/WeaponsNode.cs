@@ -7,8 +7,7 @@ namespace AuroraRgb.Profiles.CSGO.GSI.Nodes;
 /// <summary>
 /// Class representing information about player's weapons
 /// </summary>
-[method: JsonConstructor]
-public class WeaponsNode(Dictionary<string, WeaponNode> weaponNodes)
+public class WeaponsNode
 {
     public static readonly WeaponsNode Default = new([]);
 
@@ -19,7 +18,17 @@ public class WeaponsNode(Dictionary<string, WeaponNode> weaponNodes)
     private const string WeaponDecoy = "weapon_decoy";
     private const string WeaponMolotov = "weapon_molotov";
 
-    private readonly List<WeaponNode> _weapons = weaponNodes.Values.ToList();
+    private readonly Dictionary<string, WeaponNode> _weaponNodes;
+    private readonly List<WeaponNode> _weapons;
+    private readonly WeaponNode _missingWeapon = new();
+
+    [JsonConstructor]
+    public WeaponsNode(Dictionary<string, WeaponNode>? weaponNodes)
+    {
+        _weaponNodes = weaponNodes?.Where(pair => pair.Value != null)
+            .ToDictionary(pair => pair.Key, pair => pair.Value) ?? [];
+        _weapons = _weaponNodes.Values.ToList();
+    }
 
     /// <summary>
     /// The number of weapons a player has in their inventory
@@ -34,11 +43,11 @@ public class WeaponsNode(Dictionary<string, WeaponNode> weaponNodes)
         get
         {
             return _weapons.Where(w => w.State is WeaponState.Active or WeaponState.Reloading)
-                .FirstOrDefault(WeaponNode.Default);
+                .FirstOrDefault(_missingWeapon);
         }
     }
 
-    public Dictionary<string, WeaponNode> WeaponNodes => weaponNodes;
+    public Dictionary<string, WeaponNode> WeaponNodes => _weaponNodes;
 
     public bool HasPrimary => _weapons.Exists(w => w.Type is WeaponTypeCs.Rifle or WeaponTypeCs.MachineGun or WeaponTypeCs.SniperRifle or WeaponTypeCs.SubmachineGun or WeaponTypeCs.Shotgun);
     public bool HasRifle => _weapons.Exists(w => w.Type == WeaponTypeCs.Rifle);

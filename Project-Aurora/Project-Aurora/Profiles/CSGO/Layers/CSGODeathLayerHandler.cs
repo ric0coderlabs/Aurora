@@ -43,6 +43,7 @@ public partial class CSGODeathLayerHandlerProperties : LayerHandlerProperties2Co
 public class CSGODeathLayerHandler() : LayerHandler<CSGODeathLayerHandlerProperties>("CSGO - Death Effect")
 {
     private bool _isDead;
+    private bool _observedDeath;
     private int _fadeAlpha = 255;
     private long _lastTimeMillis;
 
@@ -57,12 +58,19 @@ public class CSGODeathLayerHandler() : LayerHandler<CSGODeathLayerHandlerPropert
         var deathColor = Properties.DeathColor;
 
         // Confirm if CS:GO Player is correct
-        if (!gameState.Provider.SteamID.Equals(gameState.Player.SteamID)) return EmptyLayer.Instance;
+        if (!string.Equals(gameState.Provider.SteamID, gameState.Player.SteamID, StringComparison.Ordinal) ||
+            gameState.Player.State.Health != 0)
+        {
+            _isDead = false;
+            _observedDeath = false;
+            return EmptyLayer.Instance;
+        }
 
         // Are they dead?
-        if (!_isDead && gameState.Player.State.Health <= 0 && gameState.Previously?.Player.State.Health > 0)
+        if (!_observedDeath && gameState.Previously?.Player.State.Health > 0)
         {
             _isDead = true;
+            _observedDeath = true;
             _lastTimeMillis = Time.GetMillisecondsSinceEpoch();
             _fadeAlpha = 255;
         }

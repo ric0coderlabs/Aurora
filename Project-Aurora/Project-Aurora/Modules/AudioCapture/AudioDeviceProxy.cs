@@ -127,7 +127,17 @@ public sealed class AudioDeviceProxy : IDisposable, IMMNotificationClient
             TaskCompletionSource<float> tcs = new();
             ThreadTasks.Add(() =>
             {
-                tcs.TrySetResult(Device?.AudioMeterInformation.MasterPeakValue ?? 0);
+                try
+                {
+                    tcs.TrySetResult(Device?.AudioMeterInformation.MasterPeakValue ?? 0);
+                }
+                catch (Exception)
+                {
+                    // A failed meter read must still release the waiting renderer.
+                    // Rethrow to preserve the audio worker's existing error logging.
+                    tcs.TrySetResult(0);
+                    throw;
+                }
             });
             try
             {
